@@ -1,0 +1,9 @@
+{
+  "name": "walldrop-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ứng dụng tải và chuẩn bị wallpaper local cho Windows",
+  "scripts": {"prepare-ui":"node prepare-ui.mjs","dev":"tauri dev","build":"tauri build --bundles nsis"},
+  "devDependencies": {"@tauri-apps/cli":"^2"}
+}

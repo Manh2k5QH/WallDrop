@@ -1,0 +1,37 @@
+name: Windows checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install desktop build dependencies
+        run: npm ci
+      - name: Prepare embedded interface
+        run: npm run prepare-ui
+      - name: Select stable Rust
+        run: rustup update stable --no-self-update
+      - name: Check Rust formatting
+        run: cargo +stable fmt --manifest-path src-tauri/Cargo.toml -- --check
+      - name: Check frontend syntax
+        run: node --check frontend/app.js
+      - name: Test native behavior
+        run: cargo +stable test --locked --manifest-path src-tauri/Cargo.toml

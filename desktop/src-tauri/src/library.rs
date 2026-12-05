@@ -40,6 +40,28 @@ fn stopped(token: &CancellationToken) -> Result<(), String> {
     }
 }
 
+async fn select_first_valid<T: Send + 'static>(
+    mut tasks: tokio::task::JoinSet<Result<T, String>>,
+    cancel: &CancellationToken,
+) -> Result<T, String> {
+    let mut errors = Vec::new();
+    let mut winner = None;
+    while let Some(result) = tasks.join_next().await {
+        match result {
+            Ok(Ok(value)) => {
+                winner = Some(value);
+                break;
+            }
+            Ok(Err(error)) => errors.push(error),
+            Err(_) => errors.push("source task failed".into()),
+        }
+    }
+    cancel.cancel();
+    // Await cancellation, including blocking validation, before deleting staging.
+    while tasks.join_next().await.is_some() {}
+    winner.ok_or_else(|| format!("All sources failed: {}", errors.join(" | ")))
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Job {
@@ -513,25 +535,7 @@ impl Library {
                 .take(200)
                 .collect()
         });
-        let source = self.source(job, token).await?;
-        let archive = stage.join("source.zip");
-        let mut error = String::new();
-        let mut done = false;
-        for url in source {
-            match self.transfer(job, &url, &archive, token).await {
-                Ok(()) => {
-                    done = true;
-                    break;
-                }
-                Err(e) => {
-                    error = e;
-                    stopped(token)?
-                }
-            }
-        }
-        if !done {
-            return Err(error);
-        }
+        let archive = self.race_sources(job, &d, &stage, token).await?;
         self.update(id, |j| {
             j.state = "verifying".into();
             j.message = "Đang kiểm tra ZIP và bộ file wallpaper…".into()
@@ -563,6 +567,80 @@ impl Library {
         });
         Ok(())
     }
+    async fn race_sources(
+        &self,
+        job: &Job,
+        metadata: &Value,
+        stage: &Path,
+        token: &CancellationToken,
+    ) -> Result<PathBuf, String> {
+        let race = token.child_token();
+        let mut tasks = tokio::task::JoinSet::new();
+        let direct = metadata["file_url"].as_str().unwrap_or("").to_owned();
+        let lib = self.clone();
+        let j = job.clone();
+        let dir = stage.to_path_buf();
+        let cancel = race.clone();
+        tasks.spawn(async move {
+            if direct.is_empty() {
+                return Err("Steam Direct: no public file URL for this item".to_owned());
+            }
+            lib.checked_candidate(&j, &direct, &dir.join("steam"), &cancel)
+                .await
+                .map_err(|e| format!("Steam Direct: {e}"))
+        });
+        let lib = self.clone();
+        let j = job.clone();
+        let dir = stage.to_path_buf();
+        let cancel = race.clone();
+        tasks.spawn(async move {
+            let urls = lib
+                .source(&j, &cancel)
+                .await
+                .map_err(|e| format!("GGNetwork: {e}"))?;
+            let mirrors = cancel.child_token();
+            let mut downloads = tokio::task::JoinSet::new();
+            for (i, url) in urls.into_iter().enumerate() {
+                let lib = lib.clone();
+                let j = j.clone();
+                let folder = dir.join(format!("gg-{i}"));
+                let token = mirrors.clone();
+                downloads
+                    .spawn(async move { lib.checked_candidate(&j, &url, &folder, &token).await });
+            }
+            select_first_valid(downloads, &mirrors)
+                .await
+                .map_err(|e| format!("GGNetwork: {e}"))
+        });
+        let result = select_first_valid(tasks, &race).await;
+        stopped(token)?;
+        result
+    }
+
+    async fn checked_candidate(
+        &self,
+        job: &Job,
+        url: &str,
+        folder: &Path,
+        token: &CancellationToken,
+    ) -> Result<PathBuf, String> {
+        tokio::fs::create_dir_all(folder).await.map_err(io_error)?;
+        let archive = folder.join("source.zip");
+        self.transfer(job, url, &archive, token).await?;
+        let zip = archive.clone();
+        let out = folder.join("verified");
+        let cancel = token.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            extract(&zip, &out, &cancel)?;
+            let root = find_project(&out, 0)?.ok_or("Gói không có project.json.")?;
+            validate(&root)?;
+            stopped(&cancel)
+        })
+        .await
+        .map_err(|_| "Validation task failed".to_owned())??;
+        stopped(token)?;
+        Ok(archive)
+    }
     async fn source(&self, job: &Job, token: &CancellationToken) -> Result<Vec<String>, String> {
         for _ in 0..40 {
             let r=self.request(self.0.client.post("https://api.ggntw.com/steam.request").json(&json!({"url":format!("https://steamcommunity.com/sharedfiles/filedetails/?id={}",job.item_id)})).timeout(Duration::from_secs(25)),token).await?;
@@ -574,6 +652,16 @@ impl Library {
                 .await
                 .map_err(|_| "Nguồn tải trả thông tin không hợp lệ.")?;
             if let Some(raw) = d["url"].as_str() {
+                if Url::parse(raw)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_owned))
+                    .as_deref()
+                    == Some("ouo.io")
+                {
+                    return Err(
+                        "Nguồn yêu cầu xác minh liên kết trong trình duyệt trước khi tải.".into(),
+                    );
+                }
                 let url = provider_url(raw)?;
                 if url.host_str() == Some("ggntw.com") && url.path().starts_with("/download/") {
                     let key = url.path().trim_start_matches("/download/");
@@ -591,6 +679,9 @@ impl Library {
                     ]);
                 }
                 return Ok(vec![url.to_string()]);
+            }
+            if d["result"].as_i64() == Some(10) {
+                return Err("GGNetwork yêu cầu đăng nhập cho item này.".into());
             }
             if d["result"].as_i64() != Some(1) {
                 return Err("GGNetwork chưa cung cấp được item này. Không có file để tải.".into());
@@ -611,7 +702,7 @@ impl Library {
     ) -> Result<(), String> {
         self.update(&job.job_id, |j| {
             j.state = "downloading".into();
-            j.message = "Đang tải bộ wallpaper từ GGNetwork…".into();
+            j.message = "Đang tải và kiểm tra các nguồn song song…".into();
             j.bytes = 0;
             j.total = 0
         });
@@ -695,7 +786,17 @@ fn provider_url(raw: &str) -> Result<Url, String> {
     if u.scheme() != "https"
         || !matches!(
             u.host_str(),
-            Some("ggntw.com" | "cdn.ggntw.com" | "hk-cdn.ggntw.com" | "cdn.ggntw.ru")
+            Some(
+                "ggntw.com"
+                    | "cdn.ggntw.com"
+                    | "hk-cdn.ggntw.com"
+                    | "cdn.ggntw.ru"
+                    | "steamusercontent.com"
+                    | "steamuserimages-a.akamaihd.net"
+                    | "cdn.akamai.steamusercontent.com"
+                    | "cloud-3.steamusercontent.com"
+                    | "cloud-4.steamusercontent.com"
+            )
         )
         || u.port().is_some()
         || !u.username().is_empty()
@@ -1037,6 +1138,80 @@ mod tests {
             "Rust download ready: {} bytes; valid project folder and ZIP",
             completed.bytes
         );
+    }
+    #[tokio::test]
+    async fn race_waits_after_fast_failure_and_drains_loser() {
+        let token = CancellationToken::new();
+        let mut tasks = tokio::task::JoinSet::new();
+        let barrier = Arc::new(tokio::sync::Barrier::new(4));
+        let b = barrier.clone();
+        tasks.spawn(async move {
+            b.wait().await;
+            Err("bad archive".to_string())
+        });
+        let b = barrier.clone();
+        tasks.spawn(async move {
+            b.wait().await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            Ok("verified project")
+        });
+        let b = barrier.clone();
+        let t = token.clone();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let flag = stopped.clone();
+        tasks.spawn(async move {
+            b.wait().await;
+            t.cancelled().await;
+            flag.store(true, Ordering::SeqCst);
+            Err("cancelled".to_string())
+        });
+        barrier.wait().await;
+        assert_eq!(
+            select_first_valid(tasks, &token).await.unwrap(),
+            "verified project"
+        );
+        assert!(stopped.load(Ordering::SeqCst));
+    }
+    #[tokio::test]
+    async fn race_reports_every_failed_source() {
+        let mut tasks = tokio::task::JoinSet::<Result<(), String>>::new();
+        tasks.spawn(async { Err("Steam: no file".into()) });
+        tasks.spawn(async { Err("Mirror: login required".into()) });
+        let message = select_first_valid(tasks, &CancellationToken::new())
+            .await
+            .unwrap_err();
+        assert!(message.starts_with("All sources failed:"));
+        assert!(message.contains("Steam: no file"));
+        assert!(message.contains("Mirror: login required"));
+    }
+    #[tokio::test]
+    #[ignore = "Checks the requested Workshop item through real providers"]
+    async fn live_requested_item_failure_report() {
+        let d = TestDir::new();
+        let lib = Library::new(d.0.join("state"), d.0.join("downloads")).unwrap();
+        lib.preferences(Some(json!({"mode":"download"}))).unwrap();
+        lib.confirm_destination(None).unwrap();
+        let j = lib.add("3683176053").unwrap();
+        let result = tokio::time::timeout(Duration::from_secs(240), async {
+            loop {
+                let j = lib
+                    .jobs()
+                    .into_iter()
+                    .find(|x| x.job_id == j.job_id)
+                    .unwrap();
+                if terminal(&j.state) {
+                    break j;
+                }
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(result.state,"error","Provider availability changed; inspect the downloaded project before changing expectations");
+        assert!(result.message.contains("Steam Direct:"));
+        assert!(result.message.contains("GGNetwork:"));
+        assert!(!d.0.join("downloads/3683176053").exists());
+        println!("Requested item result: {}", result.message);
     }
     #[test]
     fn links() {

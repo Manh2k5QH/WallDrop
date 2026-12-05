@@ -10,7 +10,7 @@
 
 WallDrop turns a Steam Workshop link into a validated local wallpaper project. Choose your destination before downloading, follow progress in one window, and open the finished folder or export a ZIP. The desktop app pairs a Rust backend with a restrained Liquid Glass interface, without bundling a Node.js runtime.
 
-**Early preview · v0.1.0.** Downloads currently depend on the public GGNetwork provider. Some items are unavailable or outdated. WallDrop does not guarantee access to every Workshop item or verify every wallpaper's runtime dependencies.
+**Early preview · v0.1.0.** The current source pipeline races public Steam Direct links and GGNetwork, including parallel CDN candidates. Some items are unavailable or outdated. WallDrop does not guarantee access to every Workshop item or verify every wallpaper's runtime dependencies.
 
 ## Two ways to save
 
@@ -105,3 +105,5 @@ Built with [Tauri](https://tauri.app/) and the Rust ecosystem. Public download a
 ## One desktop entry point
 
 At the repository root, `start.bat` and `npm start` both open `dist/WallDrop.exe`. They do not start a web server. `npm run setup` installs desktop build dependencies; `npm run dev` opens Tauri development mode; `npm run build` builds and stages the current EXE and installer in `dist/`. The maintained UI lives only in `desktop/frontend/`; `desktop/ui/` is generated. The old web prototype is archived locally outside the public source.
+
+See [provider investigation and current coverage](docs/providers.md). Additional websites are not presented as working providers until a real project download has been verified.

@@ -29,7 +29,7 @@ App tự dò thư viện Steam và các thư mục portable thông dụng. Nếu
 
 ## Giới hạn cần biết
 
-Đây là bản thử nghiệm **v0.1.0**. Nguồn hiện tại là GGNetwork, có thể thiếu item hoặc cung cấp bản cũ. Không cam kết tải được mọi wallpaper hay đủ mọi dependency. Chưa hỗ trợ Collection/Application. Kiểm tra cấu trúc không thay thế quét mã độc; Web wallpaper có thể chứa JavaScript.
+Đây là bản thử nghiệm **v0.1.0**. App thử song song Steam Direct và GGNetwork; các CDN GGNetwork cũng chạy song song. Nguồn có thể thiếu item, yêu cầu xác minh/đăng nhập hoặc cung cấp bản cũ. Không cam kết tải được mọi wallpaper hay đủ mọi dependency. Chưa hỗ trợ Collection/Application. Kiểm tra cấu trúc không thay thế quét mã độc; Web wallpaper có thể chứa JavaScript.
 
 Bộ cài khoảng **1,83 MiB**, EXE khoảng **4,74 MiB**, chưa tính WebView2 của hệ thống. Bản phát hành hiện dành cho Windows x64 và chưa ký số. Bộ cài có thể tải WebView2 nếu máy thiếu; chưa hoàn tất kiểm tra trên máy Windows sạch.
 
@@ -48,3 +48,5 @@ Mã nguồn và tài sản gốc của WallDrop dùng giấy phép [MIT](LICENSE
 ## Một lối chạy desktop thống nhất
 
 Ở thư mục gốc, `start.bat` và `npm start` đều mở `dist/WallDrop.exe`, không khởi động web server. `npm run setup` cài dependency desktop; `npm run dev` mở Tauri ở chế độ phát triển; `npm run build` tạo và cập nhật EXE/bộ cài trong `dist/`. Mã giao diện duy nhất nằm tại `desktop/frontend/`; `desktop/ui/` là bản sinh tự động. Bản web cũ được lưu trữ riêng ngoài mã nguồn công khai.
+
+Chi tiết khảo sát nguồn và giới hạn thực tế: [docs/providers.md](docs/providers.md).

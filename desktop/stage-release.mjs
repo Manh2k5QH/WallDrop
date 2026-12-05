@@ -1,0 +1,14 @@
+import {mkdir,copyFile,readdir,readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const root=new URL('../',import.meta.url),out=new URL('dist/',root);
+await mkdir(out,{recursive:true});
+await copyFile(new URL('src-tauri/target/release/walldrop.exe',import.meta.url),new URL('WallDrop.exe',out));
+const config=JSON.parse(await readFile(new URL('src-tauri/tauri.conf.json',import.meta.url),'utf8'));
+const folder=new URL('src-tauri/target/release/bundle/nsis/',import.meta.url);
+const installer=(await readdir(folder)).find(n=>n.startsWith(config.productName+'_'+config.version+'_')&&n.endsWith('-setup.exe'));
+if(!installer)throw Error('Installer for current version is missing');
+await copyFile(new URL(installer,folder),new URL('WallDrop-Setup.exe',out));
+await copyFile(new URL('LICENSE',root),new URL('LICENSE',out));
+const hashes=[];for(const name of ['WallDrop.exe','WallDrop-Setup.exe'])hashes.push(createHash('sha256').update(await readFile(new URL(name,out))).digest('hex')+'  '+name);
+await writeFile(new URL('SHA256SUMS.txt',out),hashes.join('\n')+'\n');
+console.log('Desktop build staged in dist/. start.bat and npm start open dist/WallDrop.exe.');

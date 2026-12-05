@@ -1,0 +1,22 @@
+{
+  "name": "walldrop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "cmd /c start.bat",
+    "setup": "npm --prefix desktop ci",
+    "dev": "npm --prefix desktop run dev",
+    "build": "npm --prefix desktop run build",
+    "check": "npm --prefix desktop run prepare-ui && node --check desktop/frontend/app.js",
+    "desktop:dev": "npm run dev",
+    "desktop:build": "npm run build"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  },
+  "description": "WallDrop Windows desktop application"
+}

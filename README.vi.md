@@ -44,3 +44,7 @@ Thiết lập, lịch sử và ZIP cache nằm tại `%LOCALAPPDATA%/app.walldro
 Xem [README tiếng Anh](README.md#build-from-source) để cài Node.js, Rust MSVC, C++ Build Tools, WebView2 và chạy mã nguồn. [CONTRIBUTING.md](CONTRIBUTING.md) hướng dẫn gửi PR; [ghi chú kiểm chứng](docs/validation.md) nêu phạm vi đã kiểm tra.
 
 Mã nguồn và tài sản gốc của WallDrop dùng giấy phép [MIT](LICENSE). Giấy phép không bao gồm wallpaper của bên thứ ba. WallDrop hoạt động độc lập, không trực thuộc Valve, Wallpaper Engine hay GGNetwork. Hãy sử dụng nội dung trong phạm vi được cho phép.
+
+## Một lối chạy desktop thống nhất
+
+Ở thư mục gốc, `start.bat` và `npm start` đều mở `dist/WallDrop.exe`, không khởi động web server. `npm run setup` cài dependency desktop; `npm run dev` mở Tauri ở chế độ phát triển; `npm run build` tạo và cập nhật EXE/bộ cài trong `dist/`. Mã giao diện duy nhất nằm tại `desktop/frontend/`; `desktop/ui/` là bản sinh tự động. Bản web cũ được lưu trữ riêng ngoài mã nguồn công khai.

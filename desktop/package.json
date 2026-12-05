@@ -4,6 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Ứng dụng tải và chuẩn bị wallpaper local cho Windows",
-  "scripts": {"prepare-ui":"node prepare-ui.mjs","dev":"tauri dev","build":"tauri build --bundles nsis"},
-  "devDependencies": {"@tauri-apps/cli":"^2"}
+  "scripts": {
+    "prepare-ui": "node prepare-ui.mjs",
+    "dev": "tauri dev",
+    "build": "tauri build --bundles nsis && node stage-release.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
 }

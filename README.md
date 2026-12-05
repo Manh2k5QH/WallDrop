@@ -101,3 +101,7 @@ Near-term priorities are a clean Windows compatibility matrix, end-to-end native
 Built with [Tauri](https://tauri.app/) and the Rust ecosystem. Public download availability is provided by [GGNetwork](https://ggntw.com/). WallDrop is an independent project and is not affiliated with Valve, Steam, Wallpaper Engine or GGNetwork. Wallpaper rights remain with their respective creators; download and use content only where you have permission.
 
 [MIT](LICENSE) © 2026 Manh2k5QH. The license covers WallDrop's code and original assets, not third-party wallpapers, services or dependencies.
+
+## One desktop entry point
+
+At the repository root, `start.bat` and `npm start` both open `dist/WallDrop.exe`. They do not start a web server. `npm run setup` installs desktop build dependencies; `npm run dev` opens Tauri development mode; `npm run build` builds and stages the current EXE and installer in `dist/`. The maintained UI lives only in `desktop/frontend/`; `desktop/ui/` is generated. The old web prototype is archived locally outside the public source.

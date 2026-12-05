@@ -35,3 +35,8 @@
 **/.env
 **/.env.*
 *.log
+
+!/start.bat
+!/package.json
+!/package-lock.json
+!/desktop/stage-release.mjs
